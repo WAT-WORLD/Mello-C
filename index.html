@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="pt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CONSTRUÇÃO MELLO 3D</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#111827;color:#f8fafc;font-family:Arial,sans-serif;overflow:hidden}header{height:66px;background:#17212b;display:flex;align-items:center;gap:14px;padding:0 18px;box-shadow:0 3px 14px #0006;position:relative;z-index:2}h1{font-size:21px;margin:0;flex:1;letter-spacing:.5px}.topbtn{border:0;border-radius:9px;padding:9px 11px;background:#31566b;color:white;font-weight:bold;cursor:pointer}.stat{background:#263746;padding:9px 13px;border-radius:10px;font-weight:bold}#stage{position:absolute;inset:66px 0 0}canvas{display:block}.panel{position:absolute;z-index:3;top:14px;left:14px;width:205px;max-height:calc(100% - 28px);overflow:auto;background:#f8fafc;color:#17212b;border-radius:14px;padding:12px;box-shadow:0 8px 28px #0005}.panel b{display:block;margin:2px 4px 8px}.panel button{display:block;width:100%;border:0;border-radius:9px;margin:5px 0;padding:10px;text-align:left;font-weight:bold;background:#e5edf2;cursor:pointer}.panel button.active{background:#c5e1f4;outline:2px solid #2783b9}.panel button:hover{background:#d3e4ee}.help{font-size:12px;color:#52616b;line-height:1.4;margin:9px 4px 2px}.toast{position:absolute;z-index:4;bottom:18px;left:50%;transform:translateX(-50%);background:#17212b;padding:11px 16px;border-radius:10px;box-shadow:0 4px 16px #0005}.crosshair{position:absolute;right:16px;top:15px;z-index:2;background:#17212bcc;padding:9px 12px;border-radius:9px;font-size:12px}.menu{position:absolute;z-index:5;display:none;background:white;padding:7px;border-radius:10px;box-shadow:0 5px 20px #0007}.chartbox{position:absolute;z-index:3;right:14px;top:14px;width:250px;max-height:calc(100% - 28px);overflow:auto;background:#f8fafc;color:#17212b;border-radius:14px;padding:14px;box-shadow:0 8px 28px #0005;display:none}.chartbox h3{margin:0 0 10px}.barrow{display:grid;grid-template-columns:78px 1fr 30px;gap:6px;align-items:center;font-size:12px;margin:8px 0}.bartrack{height:12px;background:#dce5eb;border-radius:8px;overflow:hidden}.barfill{height:100%;background:#3687a8;border-radius:8px}.chartnote{font-size:11px;color:#52616b;margin-top:12px;line-height:1.4}.menu button{border:0;border-radius:7px;padding:8px 10px;margin:2px;cursor:pointer;font-weight:bold}.menu .del{background:#fee2e2}.menu .dup{background:#dbeafe}@media(max-width:600px){header{gap:6px;padding:0 8px}h1{font-size:14px}.stat{font-size:11px;padding:7px}.panel{width:165px;max-height:58%;}.panel button{font-size:12px;padding:8px}}
+</style></head><body>
+<header><h1>🏗️ CONSTRUÇÃO MELLO <small style="font-size:11px;color:#8fb6ca">3D</small></h1><div class="stat">💰 €<span id="money">1000</span></div><div class="stat">🏠 <span id="count">0</span></div><div class="stat">👥 <span id="population">0</span></div><div class="stat">🚗 <span id="carCount">8</span></div><div class="stat">📈 +€<span id="income">0</span>/min</div><button class="topbtn" id="saveBtn">💾 Guardar</button><button class="topbtn" id="loadBtn">📂 Carregar</button><button class="topbtn" id="chartBtn">📊 Gráficos</button></header>
+<div id="stage"><div class="panel"><b>🛠️ CONSTRUIR</b>
+<button data-kind="house">🏠 Casa — €150</button><button data-kind="factory">🏭 Fábrica — €300</button><button data-kind="tower">🏢 Torre — €400</button><button data-kind="road">🛣️ Estrada — €50</button><button data-kind="tree">🌳 Árvore — €20</button><button data-kind="police">🚓 Esquadra — €500</button><button data-kind="hospital">🏥 Hospital — €650</button><button data-kind="firestation">🚒 Bombeiros — €550</button><button id="accidentBtn">🚨 Simular acidente</button><button id="removeMode">🗑️ Modo remover</button><div class="help">Escolhe um edifício e clica no terreno. Arrasta o rato para rodar a câmara e usa a roda para aproximar.</div></div><div class="crosshair">🚶 Pessoas · 🚗 Trânsito · 🚓 Emergências · 🖱️ Arrastar: rodar · Roda: zoom</div><div class="chartbox" id="charts"><h3>📊 Cidade MELLO</h3><div id="chartContent"></div><button class="topbtn" id="closeCharts">Fechar</button><div class="chartnote">As casas recebem até 4 habitantes e as torres até 20. Fábricas geram receitas. Esquadras, hospitais e quartéis ajudam a cidade a responder a emergências.</div></div><div class="toast" id="msg">Escolhe uma construção para começar!</div><div class="menu" id="menu"><button class="del" id="delete">🗑️ Eliminar</button><button class="dup" id="copy">📋 Copiar</button></div></div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+const stage=document.getElementById('stage'),msg=document.getElementById('msg'),menu=document.getElementById('menu');let money=1800,selected=null,items=[],target=null,population=0,smokePuffs=[],walkers=[],accident=null,accidentTimer=0,emergencyVehicles=[];
+const costs={house:150,factory:300,tower:400,road:50,tree:20,police:500,hospital:650,firestation:550};
+const pedestrianRoutes=[{axis:'x',lane:-3.25},{axis:'x',lane:3.25},{axis:'z',lane:-3.25},{axis:'z',lane:3.25}];const labels={house:'Casa',factory:'Fábrica',tower:'Torre',road:'Estrada',tree:'Árvore',police:'Esquadra',hospital:'Hospital',firestation:'Quartel dos Bombeiros'};
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x9cc7df);scene.fog=new THREE.Fog(0x9cc7df,35,90);
+const camera=new THREE.PerspectiveCamera(55,stage.clientWidth/stage.clientHeight,.1,200);camera.position.set(13,15,19);
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setSize(stage.clientWidth,stage.clientHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;stage.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xffffff,0x71865b,2));const sun=new THREE.DirectionalLight(0xffffff,2.4);sun.position.set(-12,22,10);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);scene.add(sun);
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(100,100),new THREE.MeshStandardMaterial({color:0x78a95b,roughness:1}));ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+const grid=new THREE.GridHelper(80,80,0x567b46,0x91b978);grid.position.y=.015;scene.add(grid);
+// road cross in the starting town
+function box(w,h,d,color,x,y,z,rough=.8){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshStandardMaterial({color,roughness:rough}));m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;return m}
+const roadMat=new THREE.MeshStandardMaterial({color:0x3e454b,roughness:1});const road=new THREE.Mesh(new THREE.BoxGeometry(5,.04,80),roadMat);road.position.y=.03;road.receiveShadow=true;scene.add(road);const road2=new THREE.Mesh(new THREE.BoxGeometry(80,.04,5),roadMat);road2.position.y=.031;road2.receiveShadow=true;scene.add(road2);
+for(let i=-38;i<40;i+=4){scene.add(box(.12,.025,1.8,0xf6d66b,0,.06,i));scene.add(box(1.8,.025,.12,0xf6d66b,i,.061,0));}
+const ray=new THREE.Raycaster(),mouse=new THREE.Vector2();let dragging=false,moved=false,lastX=0,lastY=0,theta=Math.PI/4,phi=.85,radius=25;const focus=new THREE.Vector3(0,0,0);
+function cameraUpdate(){phi=Math.max(.25,Math.min(1.35,phi));camera.position.set(focus.x+radius*Math.sin(theta)*Math.cos(phi),focus.y+radius*Math.sin(phi),focus.z+radius*Math.cos(theta)*Math.cos(phi));camera.lookAt(focus)}cameraUpdate();
+function makeBuilding(kind,x,z){const g=new THREE.Group();g.position.set(x,0,z);let mesh;
+ if(kind==='house'){mesh=box(2.2,1.7,2,0xf0dfc2,0,.85,0);g.add(mesh);const roof=new THREE.Mesh(new THREE.ConeGeometry(1.75,1.15,4),new THREE.MeshStandardMaterial({color:0x9b3d32,roughness:.9}));roof.position.y=2.15;roof.rotation.y=Math.PI/4;roof.castShadow=true;g.add(roof);g.add(box(.42,.85,.08,0x654331,0,.43,1.04));g.add(box(.45,.45,.08,0x7dc7e8,-.65,1.05,1.04));g.add(box(.45,.45,.08,0x7dc7e8,.65,1.05,1.04));g.add(box(.12,.5,.1,0x4d7180,-.65,1.05,1.09));g.add(box(.5,.08,.1,0x4d7180,-.65,1.05,1.09));g.add(box(.12,.5,.1,0x4d7180,.65,1.05,1.09));g.add(box(.5,.08,.1,0x4d7180,.65,1.05,1.09));}
+ if(kind==='factory'){g.add(box(3.2,1.9,2.8,0xb9c2c8,0,.95,0));g.add(box(.65,3.8,.65,0x777f86,-.8,3,-.65));g.add(box(.65,3.2,.65,0x8c969d,.8,2.7,-.65));for(let i=-1;i<=1;i++)g.add(box(.5,.55,.08,0x4c9fba,i*.85,1.05,1.43));g.add(box(1.05,.12,.12,0x68747b,0,1.95,1.42));g.add(box(.35,.8,.08,0x4b5961,-1.2,.55,1.44));}
+ if(kind==='tower'){g.add(box(2.3,6.8,2.3,0x9cc8d8,0,3.4,0,.35));for(let y=1;y<6.5;y+=1.15)for(let x of [-.65,.65])g.add(box(.48,.55,.06,0x3b7188,x,y,1.18,.25));g.add(box(2.5,.18,2.5,0x596a73,0,6.9,0));}
+ if(kind==='road'){g.add(box(4,.07,4,0x41484d,0,.05,0));g.add(box(.12,.025,3.2,0xf4d56b,0,.1,0));}
+ if(kind==='tree'){g.add(box(.28,1.5,.28,0x76513a,0,.75,0));const crown=new THREE.Mesh(new THREE.SphereGeometry(1.05,12,10),new THREE.MeshStandardMaterial({color:0x347d3b,roughness:1}));crown.position.y=2; crown.castShadow=true;g.add(crown);}
+ if(kind==='police'){g.add(box(3.8,2.4,3.2,0xe8e9e7,0,1.2,0));g.add(box(4,.25,3.35,0x244b78,0,2.35,0));g.add(box(1.25,1.05,.08,0x244b78,0,1.35,1.64));g.add(box(.8,.35,.08,0xffffff,0,2.75,1.64));g.add(box(.35,.8,.08,0x244b78,-.9,1.35,1.65));g.add(box(.35,.8,.08,0x244b78,.9,1.35,1.65));}
+ if(kind==='hospital'){g.add(box(4.2,3.8,3.5,0xe8eeee,0,1.9,0));g.add(box(1.1,.18,.16,0xd83c3c,0,3.1,1.81));g.add(box(.18,1.1,.16,0xd83c3c,0,3.1,1.81));g.add(box(1.1,1.25,.1,0x77b9d1,0,.72,1.8));g.add(box(1.4,.15,.12,0x52636c,0,3.9,0));}
+ if(kind==='firestation'){g.add(box(4.2,2.8,3.5,0xd8dedf,0,1.4,0));g.add(box(4.25,.28,3.55,0xc9362d,0,2.8,0));for(let x of [-1.1,0,1.1]){g.add(box(.85,1.5,.12,0x5b6870,x,.85,1.8));g.add(box(.62,.95,.08,0x9dc7d4,x,.9,1.88));}}
+ if(kind==='factory'){const puffMat=new THREE.MeshStandardMaterial({color:0xd9e1e5,transparent:true,opacity:.48,roughness:1});for(let i=0;i<3;i++){const puff=new THREE.Mesh(new THREE.SphereGeometry(.28+i*.08,8,7),puffMat.clone());puff.position.set(-.8,4.7+i*.42,-.65);puff.userData.baseY=puff.position.y;puff.userData.phase=Math.random()*6.28;g.add(puff);smokePuffs.push(puff)}}
+ g.userData.kind=kind;g.userData.cost=costs[kind];g.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});scene.add(g);items.push(g);update();return g;}
+// Pessoas 3D: roupa, cabelo, rosto, braços e pernas animados enquanto caminham.
+const skinTones=[0xf0c6a4,0xc98d68,0x8b5a3c,0xe0aa82];
+const shirtColors=[0x2878b8,0xc64e42,0x4c8b62,0xe0a52e,0x7955a6,0xe4e7e9,0x263746];
+const trouserColors=[0x26364a,0x46515d,0x354d3d,0x292929];
+function makeLimb(material,length,radius){const pivot=new THREE.Group();const limb=new THREE.Mesh(new THREE.CylinderGeometry(radius*.82,radius,length,8),material);limb.position.y=-length/2;limb.castShadow=true;pivot.add(limb);return pivot}
+function createWalker(index){
+ const person=new THREE.Group();const skin=new THREE.MeshStandardMaterial({color:skinTones[index%skinTones.length],roughness:.9});
+ const shirt=new THREE.MeshStandardMaterial({color:shirtColors[index%shirtColors.length],roughness:.85});
+ const trousers=new THREE.MeshStandardMaterial({color:trouserColors[index%trouserColors.length],roughness:.95});
+ const shoes=new THREE.MeshStandardMaterial({color:0x25282b,roughness:.9});
+ const torso=new THREE.Mesh(new THREE.CapsuleGeometry(.22,.48,4,8),shirt);torso.position.y=1.02;torso.castShadow=true;person.add(torso);
+ const head=new THREE.Mesh(new THREE.SphereGeometry(.17,12,10),skin);head.position.set(0,1.48,.015);head.castShadow=true;person.add(head);
+ const hair=new THREE.Mesh(new THREE.SphereGeometry(.174,12,8,0,Math.PI*2,0,Math.PI*.52),new THREE.MeshStandardMaterial({color:[0x30231d,0x5b3928,0x24201e,0x9a784e][index%4],roughness:1}));hair.position.set(0,1.52,-.005);person.add(hair);
+ // Pequeno nariz e olhos dão expressão sem pesar no modelo.
+ const nose=new THREE.Mesh(new THREE.SphereGeometry(.035,7,6),skin);nose.position.set(0,1.46,.17);person.add(nose);
+ for(const ex of [-.065,.065]){const eye=new THREE.Mesh(new THREE.SphereGeometry(.018,6,6),new THREE.MeshBasicMaterial({color:0x242424}));eye.position.set(ex,1.49,.16);person.add(eye)}
+ const arms=[],legs=[];
+ for(const side of [-1,1]){const arm=makeLimb(skin,.48,.075);arm.position.set(side*.29,1.18,0);person.add(arm);arms.push(arm);
+ const leg=makeLimb(trousers,.52,.09);leg.position.set(side*.12,.72,0);person.add(leg);legs.push(leg);
+ const shoe=new THREE.Mesh(new THREE.BoxGeometry(.14,.09,.25),shoes);shoe.position.set(0,-.52,.07);shoe.castShadow=true;leg.add(shoe)}
+ person.userData={arms,legs,phase:Math.random()*Math.PI*2,speed:.75+Math.random()*.38,route:index%pedestrianRoutes.length,progress:Math.random()*68,direction:Math.random()<.5?1:-1};
+ scene.add(person);walkers.push(person);return person;
+}
+function syncPedestrians(){const wanted=Math.min(24,Math.floor(population/2));while(walkers.length<wanted)createWalker(walkers.length);while(walkers.length>wanted){const p=walkers.pop();scene.remove(p)}}
+function animateWalkers(dt,t){for(const p of walkers){const d=p.userData,r=pedestrianRoutes[d.route];d.progress+=d.speed*dt*d.direction;if(d.progress>35){d.progress=35;d.direction=-1}else if(d.progress< -35){d.progress=-35;d.direction=1}
+ if(r.axis==='x'){p.position.set(d.progress,.02,r.lane);p.rotation.y=d.direction>0?Math.PI/2:-Math.PI/2}else{p.position.set(r.lane,.02,d.progress);p.rotation.y=d.direction>0?0:Math.PI}
+ const swing=Math.sin(t*5*d.speed+d.phase)*.48;d.legs.forEach((limb,i)=>limb.rotation.x=(i===0?1:-1)*swing);d.arms.forEach((limb,i)=>limb.rotation.x=(i===0?-1:1)*swing*.72);p.position.y=.025+Math.abs(Math.sin(t*10*d.speed+d.phase))*.025;
+ }}
+  // Trânsito 3D: automóveis com carroçaria, vidros, faróis, luzes traseiras e rodas animadas.
+const trafficCars=[];
+const carPaints=[0xc83e35,0x2769a8,0xe3e5e7,0x242a30,0xd7a62e,0x397b58,0x7d55a5,0xf0f0eb];
+function makeCar(index){
+ const car=new THREE.Group();
+ const paint=new THREE.MeshStandardMaterial({color:carPaints[index%carPaints.length],metalness:.28,roughness:.38});
+ const glass=new THREE.MeshStandardMaterial({color:0x263e50,metalness:.18,roughness:.22});
+ const rubber=new THREE.MeshStandardMaterial({color:0x17191b,roughness:.96});
+ const hub=new THREE.MeshStandardMaterial({color:0x9ca8ad,metalness:.72,roughness:.28});
+ car.add(box(1.05,.42,1.9,carPaints[index%carPaints.length],0,.48,0,.35));
+ car.add(box(.91,.42,.98,0x315064,0,.87,-.12,.28));
+ // Vidros dianteiro/traseiro e laterais
+ car.add(box(.82,.31,.045,0x8db7c8,0,.9,.39,.2));
+ car.add(box(.82,.31,.045,0x8db7c8,0,.9,-.64,.2));
+ car.add(box(.045,.29,.62,0x6f9bad,-.47,.9,-.12,.25));
+ car.add(box(.045,.29,.62,0x6f9bad,.47,.9,-.12,.25));
+ // Para-choques, faróis e luzes traseiras
+ car.add(box(1.02,.13,.12,0x555d62,0,.34,.98));car.add(box(1.02,.13,.12,0x555d62,0,.34,-.98));
+ const lamp=new THREE.MeshStandardMaterial({color:0xfff0bd,emissive:0x8b6a2b,emissiveIntensity:.35});
+ const tail=new THREE.MeshStandardMaterial({color:0xc51f24,emissive:0x7a1010,emissiveIntensity:.45});
+ for(const x of [-.36,.36]){car.add(box(.2,.11,.035,0xffefb0,x,.53,1.015));car.add(box(.19,.12,.035,0xc51f24,x,.53,-1.015));}
+ const wheels=[];
+ for(const x of [-.56,.56])for(const z of [-.62,.62]){const wheel=new THREE.Mesh(new THREE.CylinderGeometry(.22,.22,.13,12),rubber);wheel.rotation.z=Math.PI/2;wheel.position.set(x,.25,z);wheel.castShadow=true;car.add(wheel);const cap=new THREE.Mesh(new THREE.CylinderGeometry(.105,.105,.135,10),hub);cap.rotation.z=Math.PI/2;cap.position.copy(wheel.position);car.add(cap);wheels.push(wheel)}
+ const route=index%4;const direction=index<4?1:-1;
+ car.userData={route,direction,progress:index<4?(-30+route*18):(30-route*18),speed:5.2+(index%3)*.65,wheels};
+ scene.add(car);trafficCars.push(car);
+}
+for(let i=0;i<8;i++)makeCar(i);
+function animateCars(dt){for(const car of trafficCars){const d=car.userData;d.progress+=d.speed*dt*d.direction;if(d.progress>40)d.progress=-40;if(d.progress< -40)d.progress=40;
+ if(d.route<2){car.position.set(d.progress,.02,d.route===0?-1.15:1.15);car.rotation.y=d.direction>0?Math.PI/2:-Math.PI/2;}
+ else{car.position.set(d.route===2?-1.15:1.15,.02,d.progress);car.rotation.y=d.direction>0?0:Math.PI;}
+ for(const wheel of d.wheels)wheel.rotation.x-=d.speed*dt*2.8*d.direction;
+ }}
+// Viaturas de emergência com pintura identificável e luzes azuis/vermelhas intermitentes.
+function makeEmergencyVehicle(type,index){
+ const g=new THREE.Group();const isPolice=type==='police',isAmb=type==='ambulance';
+ const body=isPolice?0xf0f1f2:(isAmb?0xf4f4f0:0xd9e1e4),stripe=isPolice?0x244f82:(isAmb?0xd52f35:0xd52f35);
+ g.add(box(1.18,.48,2.15,body,0,.52,0,.35));g.add(box(1.0,.48,1.02,0x29495b,0,.98,-.1,.25));
+ g.add(box(1.02,.16,.08,stripe,0,.65,.82));g.add(box(1.02,.16,.08,stripe,0,.65,-.82));
+ for(const x of [-.39,.39]){g.add(box(.18,.12,.04,0xfff0bd,x,.58,1.1));g.add(box(.18,.12,.04,0xc51f24,x,.58,-1.1));}
+ const wheels=[];for(const x of [-.61,.61])for(const z of [-.68,.68]){const w=new THREE.Mesh(new THREE.CylinderGeometry(.23,.23,.14,12),new THREE.MeshStandardMaterial({color:0x17191b}));w.rotation.z=Math.PI/2;w.position.set(x,.25,z);g.add(w);wheels.push(w)}
+ const red=box(.25,.13,.22,0xe52e38,0,1.29,.0);const blue=box(.25,.13,.22,0x287ce0,.28,1.29,.0);g.add(red,blue);
+ const glowR=new THREE.PointLight(0xff2738,0,3);glowR.position.set(-.35,1.45,0);g.add(glowR);const glowB=new THREE.PointLight(0x287cff,0,3);glowB.position.set(.35,1.45,0);g.add(glowB);
+ g.userData={type,index,route:index%4,progress:-36+index*12,speed:isPolice?6.4:5.7,wheels,red,blue,glowR,glowB};scene.add(g);emergencyVehicles.push(g);return g;
+}
+makeEmergencyVehicle('police',0);makeEmergencyVehicle('ambulance',1);makeEmergencyVehicle('fire',2);
+function animateEmergency(dt,t){for(const v of emergencyVehicles){const d=v.userData;d.progress+=d.speed*dt;if(d.progress>39)d.progress=-39;const r=d.route;if(r<2){v.position.set(d.progress,.02,r===0?-1.85:1.85);v.rotation.y=Math.PI/2}else{v.position.set(r===2?-1.85:1.85,.02,d.progress);v.rotation.y=0}for(const w of d.wheels)w.rotation.x-=d.speed*dt*2.7;const flash=Math.sin(t*13)>0;d.red.material.emissive.setHex(flash?0x9b1018:0x000000);d.blue.material.emissive.setHex(flash?0x000000:0x102f9b);d.glowR.intensity=flash?1.4:0;d.glowB.intensity=flash?0:1.4;}}
+function createAccident(){if(accident)return;const g=new THREE.Group();g.position.set(5,0,5);const carA=box(1.12,.48,2.0,0xb83c35,0,.5,0);carA.rotation.y=.72;g.add(carA);const carB=box(1.12,.48,2.0,0x3c6c9d,.9,.5,.5);carB.rotation.y=-.58;g.add(carB);g.add(box(.18,.45,.18,0xf5a623,-1,.25,-1));g.add(box(.18,.45,.18,0xf5a623,1.9,.25,1.3));const beacon=new THREE.Mesh(new THREE.SphereGeometry(.22,12,10),new THREE.MeshStandardMaterial({color:0xff3b30,emissive:0xff1700,emissiveIntensity:1.5}));beacon.position.set(0,1.45,0);g.add(beacon);g.userData.beacon=beacon;scene.add(g);accident=g;accidentTimer=28;say('🚨 Acidente de trânsito! Polícia, ambulância e bombeiros a caminho.');}
+function animateAccident(dt,t){if(!accident)return;accidentTimer-=dt;accident.userData.beacon.material.emissiveIntensity=1+Math.abs(Math.sin(t*9))*2;if(accidentTimer<=0){scene.remove(accident);accident=null;say('✅ Ocorrência resolvida. A estrada está livre!');}}
+document.getElementById('accidentBtn').onclick=createAccident;
+  function getCounts(){const c={house:0,factory:0,tower:0,road:0,tree:0,police:0,hospital:0,firestation:0};items.forEach(g=>c[g.userData.kind]++);return c}
+function capacity(){const c=getCounts();return c.house*4+c.tower*20}
+function incomePerMinute(){const c=getCounts();return c.factory*540+c.house*4*12+c.tower*20*12-c.factory*60}
+function update(){syncPedestrians();document.getElementById('money').textContent=Math.floor(money);document.getElementById('count').textContent=items.length;document.getElementById('population').textContent=population;document.getElementById('carCount').textContent=trafficCars.length;document.getElementById('income').textContent=Math.max(0,Math.floor(incomePerMinute()));renderCharts()}
+function saveSilently(){const data={money,population,items:items.map(g=>({kind:g.userData.kind,x:g.position.x,z:g.position.z}))};localStorage.setItem('construcaoMello3D',JSON.stringify(data))}
+function saveGame(){saveSilently();say('💾 Cidade guardada neste navegador!')}
+function loadGame(){const raw=localStorage.getItem('construcaoMello3D');if(!raw){say('Ainda não existe uma cidade guardada neste navegador.');return}try{const data=JSON.parse(raw);items.forEach(g=>scene.remove(g));items=[];money=Number(data.money)||0;population=Number(data.population)||0;(data.items||[]).forEach(o=>{if(costs[o.kind]!==undefined)makeBuilding(o.kind,Number(o.x)||0,Number(o.z)||0)});update();say('📂 Cidade carregada!')}catch(e){say('Não foi possível carregar o jogo guardado.')}}
+function renderCharts(){const el=document.getElementById('chartContent');if(!el)return;const counts=getCounts();const max=Math.max(1,...Object.values(counts));const names={house:'Casas',factory:'Fábricas',tower:'Torres',road:'Estradas',tree:'Árvores',police:'Esquadras',hospital:'Hospitais',firestation:'Quartéis'};el.innerHTML=Object.keys(counts).map(k=>`<div class="barrow"><span>${names[k]}</span><div class="bartrack"><div class="barfill" style="width:${counts[k]/max*100}%"></div></div><b>${counts[k]}</b></div>`).join('')+`<hr><p><b>Habitantes:</b> ${population} / ${capacity()}</p><p><b>Viaturas de emergência:</b> ${emergencyVehicles.length}</p><p><b>Ocorrência:</b> ${accident?'Acidente em assistência':'Sem ocorrências'}</p><p><b>Pessoas nas ruas:</b> ${walkers.length}</p><p><b>Receita prevista:</b> €${Math.floor(incomePerMinute())} por minuto</p><p><b>Fábricas:</b> €540/min cada antes de €60/min de manutenção</p><p><b>Edifícios e elementos:</b> ${items.length}</p><p><b>Dinheiro disponível:</b> €${money}</p>`}
+document.getElementById('saveBtn').onclick=saveGame;document.getElementById('loadBtn').onclick=loadGame;document.getElementById('chartBtn').onclick=()=>{const c=document.getElementById('charts');c.style.display=c.style.display==='block'?'none':'block';renderCharts()};document.getElementById('closeCharts').onclick=()=>document.getElementById('charts').style.display='none';
+function say(t){msg.textContent=t}
+// Simulação económica: a cada 5 segundos a cidade recebe receitas e novos habitantes.
+setInterval(()=>{const cap=capacity();if(population<cap)population=Math.min(cap,population+Math.max(1,Math.ceil(cap*.025)));const c=getCounts();const factoryProfit=c.factory*45;const tax=Math.floor(population*1);const upkeep=c.factory*5;const earned=factoryProfit+tax-upkeep;money+=earned;update();saveSilently();if(earned>0)say('💶 A cidade recebeu €'+earned+' em receitas!');},5000);
+document.querySelectorAll('[data-kind]').forEach(b=>b.onclick=()=>{selected=b.dataset.kind;document.querySelectorAll('[data-kind]').forEach(x=>x.classList.toggle('active',x===b));document.getElementById('removeMode').classList.remove('active');say('Selecionado: '+labels[selected]+'. Clica no terreno!')});
+document.getElementById('removeMode').onclick=()=>{selected='remove';document.querySelectorAll('[data-kind]').forEach(x=>x.classList.remove('active'));document.getElementById('removeMode').classList.add('active');say('Clica numa construção para a eliminar.')};
+function coords(e){const r=renderer.domElement.getBoundingClientRect();mouse.x=((e.clientX-r.left)/r.width)*2-1;mouse.y=-((e.clientY-r.top)/r.height)*2+1;ray.setFromCamera(mouse,camera)}
+renderer.domElement.addEventListener('pointerdown',e=>{dragging=true;moved=false;lastX=e.clientX;lastY=e.clientY;renderer.domElement.setPointerCapture(e.pointerId)});
+renderer.domElement.addEventListener('pointermove',e=>{if(dragging){const dx=e.clientX-lastX,dy=e.clientY-lastY;if(Math.abs(dx)+Math.abs(dy)>3)moved=true;theta-=dx*.008;phi+=dy*.006;cameraUpdate()}lastX=e.clientX;lastY=e.clientY});renderer.domElement.addEventListener('contextmenu',e=>e.preventDefault());renderer.domElement.addEventListener('pointerup',e=>{if(!dragging)return;dragging=false;});
+renderer.domElement.addEventListener('wheel',e=>{radius=Math.max(9,Math.min(55,radius+e.deltaY*.025));cameraUpdate()},{passive:true});
+renderer.domElement.addEventListener('click',e=>{if(moved){moved=false;return}coords(e);const hits=ray.intersectObjects(scene.children,true);let found=null;for(const h of hits){let p=h.object;while(p&&p.parent!==scene)p=p.parent;if(p?.userData?.kind){found=p;break}}if(found){target=found;menu.style.display='block';menu.style.left=Math.min(e.clientX,innerWidth-170)+'px';menu.style.top=Math.min(e.clientY,innerHeight-65)+'px';say('Selecionaste: '+labels[found.userData.kind]);return}menu.style.display='none';if(!selected||selected==='remove')return;const groundHit=hits.find(h=>h.object===ground);if(!groundHit)return;if(money<costs[selected]){say('💸 Dinheiro insuficiente!');return}const p=groundHit.point;const x=Math.round(p.x/2)*2,z=Math.round(p.z/2)*2;makeBuilding(selected,x,z);money-=costs[selected];update();say(labels[selected]+' construída!');saveSilently();});
+document.getElementById('delete').onclick=()=>{if(target){scene.remove(target);items=items.filter(x=>x!==target);money+=Math.floor(target.userData.cost/2);target=null;update();say('Construção eliminada. Recebeste metade do custo.');saveSilently()}menu.style.display='none'};
+document.getElementById('copy').onclick=()=>{if(target){const p=target.position;const k=target.userData.kind;if(money<costs[k])say('💸 Dinheiro insuficiente para copiar!');else{makeBuilding(k,p.x+3,p.z+3);money-=costs[k];update();say('Construção copiada!');saveSilently()} }menu.style.display='none'};
+window.addEventListener('resize',()=>{camera.aspect=stage.clientWidth/stage.clientHeight;camera.updateProjectionMatrix();renderer.setSize(stage.clientWidth,stage.clientHeight)});
+let previousFrame=performance.now();function animate(){requestAnimationFrame(animate);const now=performance.now(),dt=Math.min(.05,(now-previousFrame)/1000);previousFrame=now;const t=now*.001;animateWalkers(dt,t);animateCars(dt);animateEmergency(dt,t);animateAccident(dt,t);for(const puff of smokePuffs){puff.position.y=puff.userData.baseY+(t*.55+puff.userData.phase)%1.8;puff.position.x+=Math.sin(t+puff.userData.phase)*.0008;puff.material.opacity=.42*(1-((puff.position.y-puff.userData.baseY)/1.8));}renderer.render(scene,camera)}
+// Recupera automaticamente a última cidade guardada.
+if(localStorage.getItem('construcaoMello3D'))loadGame();
+update();
+animate();
+</script></body></html>
